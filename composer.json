@@ -1,7 +1,6 @@
 {
     "name": "vinou/api-connector",
     "type": "library",
-    "version": "3.5.0",
     "description": "Vinou API Connnector",
     "keywords": [
         "Vinou",
