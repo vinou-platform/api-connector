@@ -8,6 +8,7 @@ use \Vinou\ApiConnector\Services\ServiceLocator;
 use \GuzzleHttp\Client;
 use \GuzzleHttp\Exception\ClientException;
 use \Jaybizzle\CrawlerDetect\CrawlerDetect;
+use \Symfony\Component\Yaml\Yaml;
 use \Monolog\Logger;
 use \Monolog\Handler\RotatingFileHandler;
 
@@ -140,7 +141,7 @@ class Api {
 
 		else {
 
-			$settings = spyc_load_file($settingsFile);
+			$settings = Yaml::parseFile($settingsFile);
 
 			if (!isset($settings['vinou']['token']) || !isset($settings['vinou']['authid']))
 				throw new \Exception('no vinou settings found in yml');
