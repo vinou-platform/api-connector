@@ -87,6 +87,49 @@ class Images {
 		return $returnArr;
 	}
 
+	/**
+	 * Returns cache metadata for an image without downloading it.
+	 *
+	 * Computes the expected local file path using the same logic as storeApiImage
+	 * and checks whether the file is present and still fresh — without performing
+	 * any network request. Use the returned 'recreate' flag to decide whether a
+	 * proxy download is needed.
+	 *
+	 * @param string      $imagesrc    Image path or full URL.
+	 * @param string|null $chstamp     Change timestamp for staleness check; null/'now' skips it.
+	 * @param string      $localFolder Cache directory (absolute or docroot-relative).
+	 * @return array{fileName:string,fileFetched:bool,requestStatus:string,absolute:string,src:string,localtime:int,externaltime:int,recreate:bool}
+	 */
+	public static function checkCache(string $imagesrc, ?string $chstamp = null, string $localFolder = 'Cache/Images/'): array {
+		$host = parse_url($imagesrc, PHP_URL_HOST);
+		$split = explode('?', basename($imagesrc));
+		$pureFileName = $split[0];
+		if (isset($split[1]) && !is_null($host) && strpos($host, 'instagram') === false)
+			$pureFileName = explode('=', $split[1])[1] . '-' . $pureFileName;
+
+		$fileName = self::createOptimalFilename($pureFileName);
+		$folder   = substr($localFolder, 0, 1) === '/'
+			? $localFolder
+			: Helper::getNormDocRoot() . $localFolder;
+
+		$localFile   = $folder . $fileName;
+		$chstamp     = $chstamp ?? 'now';
+		$changeStamp = strtotime($chstamp);
+
+		return [
+			'fileName'      => $fileName,
+			'fileFetched'   => false,
+			'requestStatus' => 'cache check only',
+			'absolute'      => $localFile,
+			'src'           => str_replace(Helper::getNormDocRoot(), '/', $localFile),
+			'localtime'     => is_file($localFile) ? filemtime($localFile) : 0,
+			'externaltime'  => $changeStamp,
+			'recreate'      => is_file($localFile)
+				? ($changeStamp > filemtime($localFile) && $chstamp !== 'now')
+				: true,
+		];
+	}
+
 	public static function createOptimalFilename($fileName) {
 		$fileSeg = explode('.',$fileName);
 		$optimal = self::normalizeFileName($fileSeg[0]).'.'.$fileSeg[1];
