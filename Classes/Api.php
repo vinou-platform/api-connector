@@ -214,23 +214,23 @@ class Api {
 	private function validateLogin(){
 
 		$authData = Session::getValue('vinou');
-		if(!$authData)  {
+		if (!$authData) {
 			$this->logger->debug('no auth session');
 			return $this->login();
-		} else {
-			$this->logger->debug('auth session exists');
-			$validation = $this->curlApiRoute('check/login');
-
-			if (!$validation) {
-				$this->logger->debug('token expired');
-				return $this->login();
-			} else {
-				$this->logger->debug('token valid');
-				$this->connected = true;
-			}
 		}
-		return $this->connected;
 
+		$this->logger->debug('auth session exists');
+		$response   = $this->curlApiRoute('check/login');
+		$tokenValid = is_array($response) && ($response['info'] ?? '') === 'success';
+
+		if (!$tokenValid) {
+			$this->logger->debug('token expired');
+			return $this->login();
+		}
+
+		$this->logger->debug('token valid');
+		$this->connected = true;
+		return $this->connected;
     }
 
     /**
