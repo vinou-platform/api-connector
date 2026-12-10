@@ -30,13 +30,76 @@ class Session {
     }
 
     public static function checkTempFolder($parent = null) {
-        $tmpDir = is_null($parent) ? Helper::getNormDocRoot().'tmp' : $parent .'/tmp';
-        if (!is_dir($tmpDir))
-            mkdir($tmpDir, 0755, true);
+        $docRoot = rtrim(Helper::getNormDocRoot(), '/');
+        $legacyDir = $docRoot . '/tmp';
+
+        // Session files contain the API token, so they must never be served by the webserver.
+        // Order: explicit parent, VINOU_SESSION_DIR, one level above the document root.
+        if (!is_null($parent))
+            $candidates = [rtrim($parent, '/') . '/tmp'];
+        elseif (defined('VINOU_SESSION_DIR'))
+            $candidates = [rtrim(VINOU_SESSION_DIR, '/')];
+        else
+            $candidates = [dirname($docRoot) . '/tmp'];
+
+        // Last resort for hosts where nothing above the document root is writable
+        // (e.g. open_basedir): stay inside the document root, protected by .htaccess.
+        $candidates[] = $legacyDir;
+
+        $tmpDir = $legacyDir;
+        foreach ($candidates as $candidate) {
+            if (self::prepareSessionDir($candidate)) {
+                $tmpDir = $candidate;
+                break;
+            }
+        }
+
+        // Session files of earlier versions may still be inside the document root.
+        if ($tmpDir !== $legacyDir && @is_dir($legacyDir))
+            self::protectDir($legacyDir);
 
         session_save_path($tmpDir);
         // !IMPORTANT ON IONOS ENVIRONMENT TO ENABLE AUTODELETE SESSION FILES
         ini_set('session.gc_probability', 1);
+    }
+
+    /**
+     * Creates the session directory if needed and denies web access to it.
+     *
+     * @param string $dir absolute path
+     * @return boolean true if the directory exists and is writable
+     */
+    private static function prepareSessionDir($dir) {
+        if (!@is_dir($dir) && !@mkdir($dir, 0700, true))
+            return false;
+
+        if (!@is_writable($dir))
+            return false;
+
+        self::protectDir($dir);
+        return true;
+    }
+
+    /**
+     * Writes a .htaccess that denies all web access (Apache 2.2 and 2.4).
+     *
+     * @param string $dir absolute path
+     */
+    private static function protectDir($dir) {
+        $file = rtrim($dir, '/') . '/.htaccess';
+        if (@is_file($file))
+            return;
+
+        $rules = "<IfModule mod_authz_core.c>\n"
+            . "  Require all denied\n"
+            . "</IfModule>\n"
+            . "<IfModule !mod_authz_core.c>\n"
+            . "  Order deny,allow\n"
+            . "  Deny from all\n"
+            . "</IfModule>\n";
+
+        if (@file_put_contents($file, $rules) !== false)
+            @chmod($file, 0644);
     }
 
     public static function setValue($key,$value) {

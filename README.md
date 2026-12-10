@@ -60,6 +60,8 @@ $session::setValue('language','de');
 ```
 ___This session handling is able to detect a TYPO3 session___
 
+Session files contain the API login token and must not be reachable via HTTP. Since 3.5.4 they are stored in a `tmp` directory **one level above** the document root (`VINOU_ROOT/../tmp`); set `VINOU_SESSION_DIR` to use another absolute path. Only if that directory cannot be created or written, the connector falls back to `VINOU_ROOT/tmp`. Every session directory, including an existing `VINOU_ROOT/tmp` of earlier versions, gets a `.htaccess` that denies all access. On webservers that ignore `.htaccess` (e.g. nginx) make sure the session directory is outside the document root or blocked in the server configuration. After the update you can delete the old `sess_*` files in `VINOU_ROOT/tmp`.
+
 
 ### 4. Example function call
 ```php	
@@ -97,6 +99,7 @@ Main options are set by constants. The following constants are avaiable.
 |:--------------------|:--------------------|:--------------------|:--------------------|
 |`VINOU_ROOT`        |[DOCROOT]|`/Path/to/application/dir`|Improvement settings for some older environments if document root is not correctly set via server variable|
 |`VINOU_CONFIG_DIR`  |not set|`/Path/to/settings.yml`|If set use configuration via settings.yml]
+|`VINOU_SESSION_DIR` |[VINOU_ROOT]/../tmp|`/Path/to/session/dir`|Absolute path for session files, must be outside the document root|
 |`VINOU_LOG_DIR`     |logs/|`/Path/to/log/dir/`|Directory for logfiles|
 |`VINOU_LOG_LEVEL`   |ERROR|[Loglevel from monolog](https://github.com/Seldaek/monolog/blob/master/doc/01-usage.md#log-levels)||
 |`VINOU_DEBUG`       |false|_Boolean_|If set special breakpoints in sdk are written to logfiles|
