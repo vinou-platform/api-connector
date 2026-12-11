@@ -4,12 +4,20 @@ namespace Vinou\ApiConnector\Session;
 use \Vinou\ApiConnector\Session\TYPO3Session;
 use \Vinou\ApiConnector\Tools\Converter;
 use \Vinou\ApiConnector\Tools\Helper;
+use \Vinou\ApiConnector\Tools\VarDir;
+use \Jaybizzle\CrawlerDetect\CrawlerDetect;
 
 /**
 * Session
 */
 
 class Session {
+
+    /** Days a session is kept without being used. */
+    const DEFAULT_DAYS = 7;
+
+    /** @var bool true if this request runs without a stored session (crawlers, monitoring) */
+    private static $volatile = false;
 
     public function __construct() {
         self::checkTempFolder();
@@ -20,7 +28,15 @@ class Session {
     //this method should be called at the start of the program
     public static function start() {
         ob_start();
-        session_start();
+
+        // Crawlers and monitoring never come back with a cookie. Give them a session for this
+        // request only, so every hit does not leave a file behind.
+        if (self::isAnonymousClient()) {
+            self::$volatile = true;
+            $_SESSION = [];
+        }
+        else
+            session_start();
 
         // DETECT IF SESSION EXISTS
         if (!isset($_SESSION['id'])) {
@@ -30,76 +46,91 @@ class Session {
     }
 
     public static function checkTempFolder($parent = null) {
-        $docRoot = rtrim(Helper::getNormDocRoot(), '/');
-        $legacyDir = $docRoot . '/tmp';
+        $legacyDir = VarDir::legacyPath('tmp');
+        $previousDir = dirname(rtrim(Helper::getNormDocRoot(), '/')) . '/tmp';
 
         // Session files contain the API token, so they must never be served by the webserver.
-        // Order: explicit parent, VINOU_SESSION_DIR, one level above the document root.
+        // Order: explicit parent, VINOU_SESSION_DIR, var/sessions next to the document root.
+        // Last resort where nothing outside the document root is writable: <docroot>/tmp,
+        // protected by .htaccess.
+        $tmpDir = null;
         if (!is_null($parent))
-            $candidates = [rtrim($parent, '/') . '/tmp'];
+            $tmpDir = self::prepareSessionDir(rtrim($parent, '/') . '/tmp');
         elseif (defined('VINOU_SESSION_DIR'))
-            $candidates = [rtrim(VINOU_SESSION_DIR, '/')];
-        else
-            $candidates = [dirname($docRoot) . '/tmp'];
+            $tmpDir = self::prepareSessionDir(rtrim(VINOU_SESSION_DIR, '/'));
 
-        // Last resort for hosts where nothing above the document root is writable
-        // (e.g. open_basedir): stay inside the document root, protected by .htaccess.
-        $candidates[] = $legacyDir;
+        if (is_null($tmpDir)) {
+            $tmpDir = rtrim(VarDir::path('sessions', 'tmp'), '/');
 
-        $tmpDir = $legacyDir;
-        foreach ($candidates as $candidate) {
-            if (self::prepareSessionDir($candidate)) {
-                $tmpDir = $candidate;
-                break;
-            }
+            // Take over the sessions of earlier versions (<docroot>/tmp, <project>/tmp).
+            foreach ([$legacyDir, $previousDir] as $oldDir)
+                VarDir::migrate($oldDir, 'sessions', '/^sess_[A-Za-z0-9,-]+$/');
         }
 
-        // Session files of earlier versions may still be inside the document root.
         if ($tmpDir !== $legacyDir && @is_dir($legacyDir))
-            self::protectDir($legacyDir);
+            VarDir::protect($legacyDir);
 
         session_save_path($tmpDir);
-        // !IMPORTANT ON IONOS ENVIRONMENT TO ENABLE AUTODELETE SESSION FILES
-        ini_set('session.gc_probability', 1);
+
+        // Sessions are removed by age in cleanup(), independent of the server's PHP defaults.
+        ini_set('session.gc_probability', 0);
+        ini_set('session.gc_maxlifetime', (string)(self::DEFAULT_DAYS * 86400));
+    }
+
+    /**
+     * Deletes session files that have not been used for the given number of days.
+     * Runs at most once per hour.
+     *
+     * @param int|null $days null uses the default, 0 disables the cleanup
+     */
+    public static function cleanup($days = null) {
+        if (self::detectEnvironment() === 'TYPO3')
+            return;
+
+        $days = is_null($days) ? self::DEFAULT_DAYS : (int)$days;
+        $dir = session_save_path();
+        if ($days <= 0 || !$dir || !VarDir::due('sessions', 3600))
+            return;
+
+        VarDir::purge($dir, $days);
     }
 
     /**
      * Creates the session directory if needed and denies web access to it.
      *
      * @param string $dir absolute path
-     * @return boolean true if the directory exists and is writable
+     * @return string|null the directory, null if it is not usable
      */
     private static function prepareSessionDir($dir) {
         if (!@is_dir($dir) && !@mkdir($dir, 0700, true))
-            return false;
+            return null;
 
         if (!@is_writable($dir))
-            return false;
+            return null;
 
-        self::protectDir($dir);
-        return true;
+        VarDir::protect($dir);
+        return $dir;
     }
 
     /**
-     * Writes a .htaccess that denies all web access (Apache 2.2 and 2.4).
-     *
-     * @param string $dir absolute path
+     * @return bool true if this request has no stored session
      */
-    private static function protectDir($dir) {
-        $file = rtrim($dir, '/') . '/.htaccess';
-        if (@is_file($file))
-            return;
+    public static function isVolatile() {
+        return self::$volatile;
+    }
 
-        $rules = "<IfModule mod_authz_core.c>\n"
-            . "  Require all denied\n"
-            . "</IfModule>\n"
-            . "<IfModule !mod_authz_core.c>\n"
-            . "  Order deny,allow\n"
-            . "  Deny from all\n"
-            . "</IfModule>\n";
+    /**
+     * Crawler or monitoring request without a session cookie.
+     */
+    private static function isAnonymousClient() {
+        if (php_sapi_name() === 'cli' || isset($_COOKIE[session_name()]))
+            return false;
 
-        if (@file_put_contents($file, $rules) !== false)
-            @chmod($file, 0644);
+        $userAgent = isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '';
+        if ($userAgent === '' || stripos($userAgent, 'VinouStatus/') === 0)
+            return true;
+
+        return (new CrawlerDetect)->isCrawler($userAgent);
     }
 
     public static function setValue($key,$value) {

@@ -20,7 +20,8 @@
         "guzzlehttp/guzzle": "*",
         "jaybizzle/crawler-detect": "*",
         "monolog/monolog": "^2.1.0",
-        "symfony/yaml": "^6.0|^7.0"
+        "symfony/yaml": "^6.0|^7.0",
+        "vinou/translations": "^5.0"
     },
     "autoload": {
         "psr-4": {

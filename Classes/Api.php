@@ -5,6 +5,7 @@ use \Vinou\ApiConnector\Session\Session;
 use \Vinou\ApiConnector\Tools\Redirect;
 use \Vinou\ApiConnector\Tools\Helper;
 use \Vinou\ApiConnector\Services\ServiceLocator;
+use \Vinou\ApiConnector\Services\Runtime;
 use \GuzzleHttp\Client;
 use \GuzzleHttp\Exception\ClientException;
 use \Jaybizzle\CrawlerDetect\CrawlerDetect;
@@ -101,10 +102,6 @@ class Api {
 			$this->dev = $dev;
 		}
 
-		if (!defined('VINOU_LOG_DIR')) {
-			define('VINOU_LOG_DIR', 'logs/');
-		}
-
 		if (!defined('VINOU_LOG_LEVEL')) {
 			define('VINOU_LOG_LEVEL', 'ERROR');
 		}
@@ -122,6 +119,8 @@ class Api {
 		]);
 
 		$this->initLogging();
+
+		Runtime::boot((array)($this->settingsService->get('system') ?? []));
 
 		$this->validateLogin();
 	}
@@ -150,6 +149,7 @@ class Api {
 				$this->authData = $settings['vinou'];
 
 				$this->settingsService->set('auth', $settings['vinou']);
+				$this->settingsService->set('system', isset($settings['system']) && is_array($settings['system']) ? $settings['system'] : []);
 
 				if (isset($settings['vinou']['enableLogging']))
 					$this->enableLogging = $settings['vinou']['enableLogging'];
@@ -162,18 +162,8 @@ class Api {
 
 	private function initLogging() {
 
-		$logDirName = VINOU_LOG_DIR;
-
-		$logDir = Helper::getNormDocRoot() . $logDirName;
-
-        if (!is_dir($logDir))
-            mkdir($logDir, 0777, true);
-
-        $htaccess = $logDir .'/.htaccess';
-        if (!is_file($htaccess)) {
-            $content = 'Deny from all';
-            file_put_contents($htaccess, $content);
-        }
+		// var/logs next to the document root, see Services\Runtime::logDir()
+		$logDir = Runtime::logDir();
 
 		$loglevel = constant('\Monolog\Logger::' . VINOU_LOG_LEVEL);
 		if (VINOU_DEBUG === true)

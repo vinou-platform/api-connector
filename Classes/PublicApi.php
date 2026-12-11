@@ -3,6 +3,7 @@ namespace Vinou\ApiConnector;
 
 use \Vinou\ApiConnector\Session\Session;
 use \Vinou\ApiConnector\Tools\Helper;
+use \Vinou\ApiConnector\Services\Runtime;
 use \GuzzleHttp\Client;
 use \GuzzleHttp\Exception\ClientException;
 use \Jaybizzle\CrawlerDetect\CrawlerDetect;
@@ -82,10 +83,6 @@ class PublicApi {
 
 	public function __construct($logging = false, $dev = false) {
 
-		if (!defined('VINOU_LOG_DIR')) {
-			define('VINOU_LOG_DIR', 'logs/');
-		}
-
 		if (!defined('VINOU_LOG_LEVEL')) {
 			define('VINOU_LOG_LEVEL', 'ERROR');
 		}
@@ -104,6 +101,8 @@ class PublicApi {
 		]);
 
 		$this->initLogging();
+
+		Runtime::boot();
 	}
 
 	/**
@@ -316,18 +315,8 @@ class PublicApi {
 
 	private function initLogging() {
 
-		$logDirName = VINOU_LOG_DIR;
-
-		$logDir = Helper::getNormDocRoot() . $logDirName;
-
-        if (!is_dir($logDir))
-            mkdir($logDir, 0777, true);
-
-        $htaccess = $logDir .'/.htaccess';
-        if (!is_file($htaccess)) {
-            $content = 'Deny from all';
-            file_put_contents($htaccess, $content);
-        }
+		// var/logs next to the document root, see Services\Runtime::logDir()
+		$logDir = Runtime::logDir();
 
 		$loglevel = constant('\Monolog\Logger::' . VINOU_LOG_LEVEL);
 		if (VINOU_DEBUG === true)
