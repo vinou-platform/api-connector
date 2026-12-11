@@ -136,11 +136,11 @@ Retention and the translation service can be changed in the `system` block of `s
 system:
   logDays: 30          # delete log files after 30 days, 0 keeps them
   sessionDays: 7       # delete sessions not used for 7 days, 0 keeps them
-  translationService: 'https://translate.vinou.de'   # false: bundled files of vinou/translations only
+  translationSources: ['https://translate.vinou.de', 'https://api.vinou.de/localization']   # asked in this order
   translationTtl: 3600 # seconds between two checks for changed texts
 ```
 
-Translations are read from a local copy of [translate.vinou.de](https://translate.vinou.de). A page view never waits for the service: if it is not reachable the last copy is used, without any copy the files bundled with `vinou/translations`.
+Texts are read from a local copy in `var/translations`; `vinou/translations` itself contains no texts. When the copy is due the connector asks [translate.vinou.de](https://translate.vinou.de) and, if that fails, the Vinou API. If neither answers the last copy is used. To fetch the texts in a deployment before the page cache is cleared, run `php vendor/bin/translations-pull` in the project root (as composer command: `"scripts": { "translations:fetch": "translations-pull" }`).
 
 Tests (no dependencies): `php tests/run.php`.
 

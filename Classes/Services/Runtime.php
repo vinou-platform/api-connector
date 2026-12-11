@@ -13,7 +13,8 @@ use \Vinou\ApiConnector\Tools\VarDir;
  *   system:
  *     logDays: 30                  # 0 keeps log files forever
  *     sessionDays: 7               # 0 keeps session files forever
- *     translationService: 'https://translate.vinou.de'   # false uses the bundled files only
+ *     translationSources: ['https://translate.vinou.de', 'https://api.vinou.de/localization']
+ *                                  # asked in this order when the local copy is due
  *     translationTtl: 3600         # seconds between two checks for changed texts
  */
 class Runtime {
@@ -21,7 +22,7 @@ class Runtime {
     const DEFAULTS = [
         'logDays' => 30,
         'sessionDays' => 7,
-        'translationService' => 'https://translate.vinou.de',
+        'translationSources' => ['https://translate.vinou.de', 'https://api.vinou.de/localization'],
         'translationTtl' => 3600,
     ];
 
@@ -112,11 +113,11 @@ class Runtime {
      */
     private static function bootTranslations(array $settings) {
         $translator = '\Vinou\Translations\Utilities\Translation';
-        if (empty($settings['translationService']) || !method_exists($translator, 'useService'))
+        if (empty($settings['translationSources']) || !method_exists($translator, 'useService'))
             return;
 
         $translator::useService([
-            'baseUrl' => $settings['translationService'],
+            'sources' => (array)$settings['translationSources'],
             'cacheDir' => rtrim(VarDir::path('translations', 'Cache/Translations'), '/'),
             'ttl' => (int)$settings['translationTtl'],
             'client' => isset($_SERVER['SERVER_NAME']) ? $_SERVER['SERVER_NAME'] : 'api-connector',
