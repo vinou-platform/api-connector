@@ -60,7 +60,7 @@ $session::setValue('language','de');
 ```
 ___This session handling is able to detect a TYPO3 session___
 
-Session files contain the API login token and must not be reachable via HTTP. Since 3.5.4 they are stored in a `tmp` directory **one level above** the document root (`VINOU_ROOT/../tmp`); set `VINOU_SESSION_DIR` to use another absolute path. Only if that directory cannot be created or written, the connector falls back to `VINOU_ROOT/tmp`. Every session directory, including an existing `VINOU_ROOT/tmp` of earlier versions, gets a `.htaccess` that denies all access. On webservers that ignore `.htaccess` (e.g. nginx) make sure the session directory is outside the document root or blocked in the server configuration. After the update you can delete the old `sess_*` files in `VINOU_ROOT/tmp`.
+Session files contain the API login token and must not be reachable via HTTP. Since 3.6.0 all runtime data lives in a `var` directory **next to** the document root, see [Runtime data](#runtime-data). Sessions that are not used for 7 days are deleted. Crawlers and monitoring requests get a session for the single request only, nothing is stored for them.
 
 
 ### 4. Example function call
@@ -99,8 +99,9 @@ Main options are set by constants. The following constants are avaiable.
 |:--------------------|:--------------------|:--------------------|:--------------------|
 |`VINOU_ROOT`        |[DOCROOT]|`/Path/to/application/dir`|Improvement settings for some older environments if document root is not correctly set via server variable|
 |`VINOU_CONFIG_DIR`  |not set|`/Path/to/settings.yml`|If set use configuration via settings.yml]
-|`VINOU_SESSION_DIR` |[VINOU_ROOT]/../tmp|`/Path/to/session/dir`|Absolute path for session files, must be outside the document root|
-|`VINOU_LOG_DIR`     |logs/|`/Path/to/log/dir/`|Directory for logfiles|
+|`VINOU_VAR_DIR`     |[VINOU_ROOT]/../var|`/Path/to/var/dir`|Directory for runtime data (sessions, logs, orders, translations). Absolute, or relative to `VINOU_ROOT`|
+|`VINOU_SESSION_DIR` |[VINOU_VAR_DIR]/sessions|`/Path/to/session/dir`|Absolute path for session files, must be outside the document root|
+|`VINOU_LOG_DIR`     |not set|`logs/`|Only if set: log directory relative to `VINOU_ROOT` (behaviour before 3.6.0). Without it logs are written to `[VINOU_VAR_DIR]/logs`|
 |`VINOU_LOG_LEVEL`   |ERROR|[Loglevel from monolog](https://github.com/Seldaek/monolog/blob/master/doc/01-usage.md#log-levels)||
 |`VINOU_DEBUG`       |false|_Boolean_|If set special breakpoints in sdk are written to logfiles|
 |`VINOU_MODE`        |not set|`Shop`|load only objects marked with shop flag in Vinou-Office|
@@ -108,6 +109,40 @@ Main options are set by constants. The following constants are avaiable.
 |`VINOU_SOURCE`      |Live|`Live`|Use production API https://api.vinou.de|
 |                    ||`Staging`|Use staging API https://api.staging.vinou.de (Ready to use features)|
 |                    ||`Dev`|Use development API https://api.developmentvinou.de (All new features up from alpha status)| 
+
+## Runtime data
+
+Since 3.6.0 everything the connector writes at runtime is stored outside the document root:
+
+```
+<project>/
+├── config/
+├── vendor/
+├── var/
+│   ├── sessions/       session files
+│   ├── logs/           api-connector.log, crawler.log (and the logs of vinou/site-builder)
+│   └── translations/   local copy of translate.vinou.de
+└── public/             document root (VINOU_ROOT)
+```
+
+- `<project>` is the parent of the document root. It is only used if it contains `vendor/` or `config/`; set `VINOU_VAR_DIR` for other layouts.
+- Files of earlier versions (`VINOU_ROOT/tmp`, `VINOU_ROOT/../tmp`, `VINOU_ROOT/logs`) are moved on the first request and the old directories are removed.
+- If no directory outside the document root is usable (e.g. `open_basedir`), the old locations inside the document root are kept and protected by `.htaccess`. On webservers that ignore `.htaccess` (e.g. nginx) block them in the server configuration.
+- Exclude `var/` from deployments that delete files on the target.
+
+Retention and the translation service can be changed in the `system` block of `settings.yml`:
+
+```yaml
+system:
+  logDays: 30          # delete log files after 30 days, 0 keeps them
+  sessionDays: 7       # delete sessions not used for 7 days, 0 keeps them
+  translationService: 'https://translate.vinou.de'   # false: bundled files of vinou/translations only
+  translationTtl: 3600 # seconds between two checks for changed texts
+```
+
+Translations are read from a local copy of [translate.vinou.de](https://translate.vinou.de). A page view never waits for the service: if it is not reachable the last copy is used, without any copy the files bundled with `vinou/translations`.
+
+Tests (no dependencies): `php tests/run.php`.
 
 ## Classlist
 

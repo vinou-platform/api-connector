@@ -59,6 +59,11 @@ class Session {
         elseif (defined('VINOU_SESSION_DIR'))
             $tmpDir = self::prepareSessionDir(rtrim(VINOU_SESSION_DIR, '/'));
 
+        // Nested layouts have no project directory above the document root, so there is no
+        // var/. Keep the location of 3.5.4 there (<parent>/tmp) before falling back further.
+        if (is_null($tmpDir) && is_null(VarDir::base()))
+            $tmpDir = self::prepareSessionDir($previousDir);
+
         if (is_null($tmpDir)) {
             $tmpDir = rtrim(VarDir::path('sessions', 'tmp'), '/');
 
