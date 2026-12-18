@@ -26,8 +26,27 @@ class Images {
 	    $rawImage = curl_exec($process);
 	    $httpStatus = curl_getinfo($process, CURLINFO_HTTP_CODE);
 	    curl_close($process);
-	    file_put_contents($targetFile,$rawImage);
+
+	    // Only a real image goes into the cache. An error answer (404 "not found", timeout, HTML page)
+	    // must not be stored: it would be served as an image until somebody clears the cache.
+	    // An image that is already cached stays in place when the download fails.
+	    if ($httpStatus >= 200 && $httpStatus < 300 && self::isImageData($rawImage))
+	        file_put_contents($targetFile, $rawImage, LOCK_EX);
+
 	    return $httpStatus;
+	}
+
+	/**
+	 * Checks whether downloaded data is an image the shop can serve.
+	 *
+	 * @param mixed $data Raw answer of the download.
+	 * @return bool
+	 */
+	public static function isImageData($data): bool {
+		if (!is_string($data) || $data === '')
+			return false;
+
+		return @getimagesizefromstring($data) !== false;
 	}
 
 	public static function storeApiImage($imagesrc, $chstamp = NULL, $localFolder = 'Cache/Images/') {

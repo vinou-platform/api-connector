@@ -33,7 +33,11 @@ class Pdf {
 	    $rawPDF = curl_exec($process);
 	    $httpStatus = curl_getinfo($process, CURLINFO_HTTP_CODE);
 	    curl_close($process);
-	    file_put_contents($targetFile,$rawPDF);
+
+	    // Only a real PDF goes into the cache, never an error answer of the Vinou-API.
+	    if ($httpStatus >= 200 && $httpStatus < 300 && is_string($rawPDF) && strncmp($rawPDF, '%PDF', 4) === 0)
+	        file_put_contents($targetFile, $rawPDF, LOCK_EX);
+
 	    return $httpStatus;
 	}
 

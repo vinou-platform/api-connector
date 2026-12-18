@@ -142,7 +142,7 @@ system:
 
 Texts are read from a local copy in `var/translations`; `vinou/translations` itself contains no texts. When the copy is due the connector asks [translate.vinou.de](https://translate.vinou.de) and, if that fails, the Vinou API. If neither answers the last copy is used. To fetch the texts in a deployment before the page cache is cleared, run `php vendor/bin/translations-pull` in the project root (as composer command: `"scripts": { "translations:fetch": "translations-pull" }`).
 
-Tests (no dependencies): `php tests/run.php`.
+Tests (no dependencies): `php tests/run.php` and `php tests/cache.php`.
 
 ## Classlist
 
